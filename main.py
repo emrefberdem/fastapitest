@@ -1,19 +1,21 @@
-
-from fastapi import FastAPI, HTTPException
+# Claude (AI) yardımıyla yazıldı.
+from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from uuid import uuid4
 from datetime import datetime, timezone
-import logging
 import json
+import logging
+import os
+import time
 
 
-# JSON logging configuration
 class JSONFormatter(logging.Formatter):
     def format(self, record):
         return json.dumps({
             "level": record.levelname,
             "message": record.getMessage(),
-            "timestamp": datetime.now(timezone.utc).isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "student_id": os.getenv("STUDENT_ID", "unknown")
         })
 
 
@@ -28,7 +30,6 @@ logger.addHandler(handler)
 app = FastAPI(title="Notes Service")
 
 
-# Data models
 class NoteCreate(BaseModel):
     title: str = Field(min_length=1, max_length=100)
     content: str = Field(min_length=1)
@@ -45,16 +46,19 @@ class Note(BaseModel):
 notes = {}
 
 
-# 1. Health check
 @app.get("/health")
 def health():
     logger.info("Health check requested")
     return {"status": "ok"}
 
 
-# 2. Create a note
 @app.post("/notes", response_model=Note, status_code=201)
 def create_note(note: NoteCreate):
+    # Title "error" triggers a failure on purpose, to produce error logs
+    if note.title == "error":
+        logger.error("Simulated failure while creating note")
+        raise HTTPException(status_code=500, detail="Simulated error")
+
     note_id = str(uuid4())
 
     new_note = Note(
@@ -71,14 +75,13 @@ def create_note(note: NoteCreate):
     return new_note
 
 
-# 3. List all notes
 @app.get("/notes", response_model=list[Note])
-def get_notes():
+def get_notes(delay: float = Query(0, ge=0, le=5)):
+    time.sleep(delay)
     logger.info("All notes requested")
     return list(notes.values())
 
 
-# 4. Get a specific note
 @app.get("/notes/{note_id}", response_model=Note)
 def get_note(note_id: str):
     if note_id not in notes:
