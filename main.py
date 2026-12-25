@@ -3,6 +3,8 @@ from fastapi import FastAPI, HTTPException, Query
 from pydantic import BaseModel, Field
 from uuid import uuid4
 from datetime import datetime, timezone
+from fastapi import Request, Response
+from prometheus_client import Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 import json
 import logging
 import os
@@ -28,6 +30,22 @@ logger.addHandler(handler)
 
 
 app = FastAPI(title="Notes Service")
+REQUESTS = Counter("http_requests_total", "Total requests", ["method", "path", "status"])
+LATENCY = Histogram("http_request_duration_seconds", "Request duration", ["path"])
+
+@app.middleware("http")
+async def track_metrics(request: Request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    path = route.path if route else "unknown"
+    REQUESTS.labels(request.method, path, response.status_code).inc()
+    LATENCY.labels(path).observe(time.perf_counter() - start)
+    return response
+
+@app.get("/metrics")
+def metrics():
+    return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
 class NoteCreate(BaseModel):

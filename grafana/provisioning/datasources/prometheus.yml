@@ -1,0 +1,7 @@
+apiVersion: 1
+datasources:
+  - name: prometheus
+    uid: eg88rykhvlr7kd
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
